@@ -1,0 +1,11 @@
+[package]
+name = "ccyank"
+version = "0.1.0"
+edition = "2021"
+description = "Recover the original text of a selection yanked from the Claude Code TUI"
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+lto = true
