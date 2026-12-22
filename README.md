@@ -15,11 +15,15 @@ It only reads local files and makes no network requests.
 
 ## How it works
 
-The selection and Claude's messages are reduced to letters and digits, which makes
-wraps, indents, bullets and markdown markers disappear, and then compared. It looks
+Claude's messages are rendered the way the TUI shows them, remembering where in the
+source each character came from, and the selection is looked up in that. It looks
 in the 3 newest `~/.claude/projects/<cwd slug>/*.jsonl` files (or under
-`$CLAUDE_CONFIG_DIR`), newest first. A match with the same punctuation wins over a
-newer one without.
+`$CLAUDE_CONFIG_DIR`), newest first.
+
+Only what the TUI itself changes may differ: wraps, indents, bullets, table borders and
+hidden markdown markers. Any other difference in punctuation or spacing is no match, so
+`rm -rf ./build` never comes back as `rm -rf /build`. A newline in the selection may
+also be a long word that was split, but a match that does not need that wins.
 
 Searched: assistant text, the `· summary` lines the TUI shows between tool calls,
 and tool call inputs.
@@ -27,8 +31,11 @@ and tool call inputs.
 ## Limits
 
 - Run it from the directory Claude was started in.
-- Matches return the markdown source (`**bold**`), not what is on screen.
-- Your own prompts and tool output are not searched.
+- Matches return the markdown source (`**bold**`), not what is on screen. Markers
+  are kept in pairs: `**bold** text` or `bold`, never `bold** text`.
+- A selection that starts or ends inside a word is no match.
+- Your own prompts and tool output are not searched. Text yanked from them is only
+  matched if Claude wrote the same thing.
 - The transcript format is internal to Claude Code and may change.
 
 ## Editor bindings
