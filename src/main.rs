@@ -270,3 +270,22 @@ fn main() -> ExitCode {
     print!("{original}");
     ExitCode::SUCCESS
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strips_only_a_whole_summary_tag() {
+        for (selection, want) in [
+            ("I'll run it. · summary", "I'll run it. "),
+            ("I'll run it. ·\u{a0}summary\n", "I'll run it. "),
+            ("I'll run it. ·\n  summary", "I'll run it. "),
+            ("a short summary", "a short summary"),
+            ("· summary of changes", "· summary of changes"),
+            ("", ""),
+        ] {
+            assert_eq!(strip_summary_tag(selection), want, "{selection:?}");
+        }
+    }
+}
