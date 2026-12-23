@@ -28,13 +28,19 @@ impl Fixture {
         for (i, blocks) in sessions.iter().enumerate() {
             let lines: String = blocks
                 .iter()
-                .map(|b| format!("{}\n", json!({"type": "assistant", "message": {"content": [b]}})))
+                .map(|b| {
+                    format!(
+                        "{}\n",
+                        json!({"type": "assistant", "message": {"content": [b]}})
+                    )
+                })
                 .collect();
             let path = dir.join(format!("{i}.jsonl"));
             fs::write(&path, lines).unwrap();
             let age = std::time::Duration::from_secs(60 * (sessions.len() - i) as u64);
             let file = fs::File::options().write(true).open(&path).unwrap();
-            file.set_modified(std::time::SystemTime::now() - age).unwrap();
+            file.set_modified(std::time::SystemTime::now() - age)
+                .unwrap();
         }
         Fixture(root)
     }
@@ -47,9 +53,16 @@ impl Fixture {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        child.stdin.take().unwrap().write_all(sel.as_bytes()).unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(sel.as_bytes())
+            .unwrap();
         let out = child.wait_with_output().unwrap();
-        out.status.success().then(|| String::from_utf8(out.stdout).unwrap())
+        out.status
+            .success()
+            .then(|| String::from_utf8(out.stdout).unwrap())
     }
 }
 
@@ -65,28 +78,40 @@ fn text(s: &str) -> Value {
 
 #[test]
 fn joins_wrapped_prose() {
-    let f = Fixture::new("prose", &[vec![text("First paragraph that wraps.\n\nSecond one.")]]);
+    let f = Fixture::new(
+        "prose",
+        &[vec![text("First paragraph that wraps.\n\nSecond one.")]],
+    );
     assert_eq!(
-        f.yank("● First paragraph\n  that wraps.\n\n  Second one.").as_deref(),
+        f.yank("● First paragraph\n  that wraps.\n\n  Second one.")
+            .as_deref(),
         Some("First paragraph that wraps.\n\nSecond one.")
     );
 }
 
 #[test]
 fn keeps_real_newlines_and_relative_indent() {
-    let f = Fixture::new("code", &[vec![text("Run:\n\n    if a; then\n      b --flag\n    fi\n")]]);
+    let f = Fixture::new(
+        "code",
+        &[vec![text(
+            "Run:\n\n    if a; then\n      b --flag\n    fi\n",
+        )]],
+    );
     assert_eq!(
-        f.yank("      if a; then\n        b\n  --flag\n      fi").as_deref(),
+        f.yank("      if a; then\n        b\n  --flag\n      fi")
+            .as_deref(),
         Some("if a; then\n  b --flag\nfi")
     );
 }
 
 #[test]
 fn finds_tool_input() {
-    let block = json!({"type": "tool_use", "input": {"command": "cargo build --release 2>&1 | tail"}});
+    let block =
+        json!({"type": "tool_use", "input": {"command": "cargo build --release 2>&1 | tail"}});
     let f = Fixture::new("tool", &[vec![block]]);
     assert_eq!(
-        f.yank("cargo build\n      --release 2>&1 | tail").as_deref(),
+        f.yank("cargo build\n      --release 2>&1 | tail")
+            .as_deref(),
         Some("cargo build --release 2>&1 | tail")
     );
 }
@@ -96,20 +121,37 @@ fn finds_summary_with_and_without_its_tag() {
     let block = json!({"type": "thinking", "thinking": "The build is clean, so next I'll run it."});
     let f = Fixture::new("summary", &[vec![block]]);
     let want = Some("The build is clean, so next I'll run it.");
-    assert_eq!(f.yank("● The build is clean, so\n  next I'll run it. ·\u{a0}summary").as_deref(), want);
-    assert_eq!(f.yank("The build is clean, so\n  next I'll run it.").as_deref(), want);
+    assert_eq!(
+        f.yank("● The build is clean, so\n  next I'll run it. ·\u{a0}summary")
+            .as_deref(),
+        want
+    );
+    assert_eq!(
+        f.yank("The build is clean, so\n  next I'll run it.")
+            .as_deref(),
+        want
+    );
 }
 
 #[test]
 fn keeps_the_word_summary_in_ordinary_text() {
     let f = Fixture::new("word", &[vec![text("Here is a short summary")]]);
-    assert_eq!(f.yank("Here is a\n  short summary").as_deref(), Some("Here is a short summary"));
+    assert_eq!(
+        f.yank("Here is a\n  short summary").as_deref(),
+        Some("Here is a short summary")
+    );
 }
 
 #[test]
 fn prefers_exact_punctuation_over_newer_fuzzy_match() {
-    let f = Fixture::new("exact", &[vec![text("run foo-bar now")], vec![text("run foo_bar now")]]);
-    assert_eq!(f.yank("run foo-bar\n  now").as_deref(), Some("run foo-bar now"));
+    let f = Fixture::new(
+        "exact",
+        &[vec![text("run foo-bar now")], vec![text("run foo_bar now")]],
+    );
+    assert_eq!(
+        f.yank("run foo-bar\n  now").as_deref(),
+        Some("run foo-bar now")
+    );
 }
 
 #[test]
@@ -121,7 +163,10 @@ fn fails_without_a_match() {
 
 #[test]
 fn whitespace_within_a_line_must_match() {
-    let f = Fixture::new("space", &[vec![text("Please log in first"), text("The login page")]]);
+    let f = Fixture::new(
+        "space",
+        &[vec![text("Please log in first"), text("The login page")]],
+    );
     assert_eq!(f.yank("log in").as_deref(), Some("log in"));
     let f = Fixture::new("space2", &[vec![text("The login page, rm -rf ab")]]);
     assert_eq!(f.yank("log in"), None);
@@ -132,8 +177,19 @@ fn whitespace_within_a_line_must_match() {
 
 #[test]
 fn punctuation_must_match() {
-    let f = Fixture::new("punct", &[vec![text("There are 15 files. Run `rm -rf /build` and rm *.o")]]);
-    for sel in ["1.5", "rm -rf ./build", "rm -rf build", "rm .o", "rm -rf /build/"] {
+    let f = Fixture::new(
+        "punct",
+        &[vec![text(
+            "There are 15 files. Run `rm -rf /build` and rm *.o",
+        )]],
+    );
+    for sel in [
+        "1.5",
+        "rm -rf ./build",
+        "rm -rf build",
+        "rm .o",
+        "rm -rf /build/",
+    ] {
         assert_eq!(f.yank(sel), None, "{sel}");
     }
 }
@@ -160,15 +216,21 @@ fn rejoins_split_words_only_as_a_last_resort() {
     let f = Fixture::new("split", &[vec![text("see log in"), text("see login")]]);
     assert_eq!(f.yank("see log\n  in").as_deref(), Some("see log in"));
     let f = Fixture::new("split2", &[vec![text("open /a/very/long/path now")]]);
-    assert_eq!(f.yank("/a/very/lo\n  ng/path").as_deref(), Some("/a/very/long/path"));
+    assert_eq!(
+        f.yank("/a/very/lo\n  ng/path").as_deref(),
+        Some("/a/very/long/path")
+    );
     assert_eq!(f.yank("/a/very/lo\n\n  ng/path"), None);
 }
 
 #[test]
 fn pairs_inline_markers() {
-    let f = Fixture::new("pairs", &[vec![text(
-        "This is **bold** text, run `cargo test` now. A **big `x` deal** and ***both*** ok",
-    )]]);
+    let f = Fixture::new(
+        "pairs",
+        &[vec![text(
+            "This is **bold** text, run `cargo test` now. A **big `x` deal** and ***both*** ok",
+        )]],
+    );
     for (sel, want) in [
         ("bold", "bold"),
         ("bold text", "**bold** text"),
@@ -191,9 +253,15 @@ fn pairs_inline_markers() {
 
 #[test]
 fn pairs_code_fences() {
-    let f = Fixture::new("fence", &[vec![text("Run:\n\n```sh\none\ntwo\n```\n\nDone.")]]);
+    let f = Fixture::new(
+        "fence",
+        &[vec![text("Run:\n\n```sh\none\ntwo\n```\n\nDone.")]],
+    );
     assert_eq!(f.yank("one\n  two").as_deref(), Some("one\ntwo"));
-    assert_eq!(f.yank("Run:\n\n  one\n  two").as_deref(), Some("Run:\n\n```sh\none\ntwo\n```"));
+    assert_eq!(
+        f.yank("Run:\n\n  one\n  two").as_deref(),
+        Some("Run:\n\n```sh\none\ntwo\n```")
+    );
     assert_eq!(f.yank("Run:\n\n  one").as_deref(), Some("Run:\n\none"));
 }
 
@@ -203,7 +271,10 @@ fn finds_links_with_and_without_url() {
     let all = Some("see [the docs](http://x.y/z) now");
     assert_eq!(f.yank("see the docs now").as_deref(), all);
     assert_eq!(f.yank("see the docs\n  (http://x.y/z) now").as_deref(), all);
-    assert_eq!(f.yank("the docs (http://x.y/z)").as_deref(), Some("[the docs](http://x.y/z)"));
+    assert_eq!(
+        f.yank("the docs (http://x.y/z)").as_deref(),
+        Some("[the docs](http://x.y/z)")
+    );
     assert_eq!(f.yank("http://x.y/z").as_deref(), Some("http://x.y/z"));
     assert_eq!(f.yank("see the").as_deref(), Some("see the"));
     assert_eq!(f.yank("docs now").as_deref(), Some("docs now"));
@@ -235,16 +306,30 @@ fn finds_loose_and_deeply_nested_lists() {
     let f = Fixture::new("loose", &[vec![text(md)]]);
     assert_eq!(f.yank("  1. one x").as_deref(), Some("1. one `x`"));
     assert_eq!(f.yank("i. b\n        ii. c").as_deref(), Some("1. b\n2. c"));
-    assert_eq!(f.yank("  if a; then\n    b").as_deref(), Some("if a; then\n  b"));
-    assert_eq!(f.yank("ii. c\n\n  if a; then\n    b").as_deref(), Some("   2. c\n\nif a; then\n  b"));
+    assert_eq!(
+        f.yank("  if a; then\n    b").as_deref(),
+        Some("if a; then\n  b")
+    );
+    assert_eq!(
+        f.yank("ii. c\n\n  if a; then\n    b").as_deref(),
+        Some("   2. c\n\nif a; then\n  b")
+    );
 }
 
 #[test]
 fn finds_wrapped_and_partial_table_rows() {
-    let f = Fixture::new("cells", &[vec![text("| Key | Text |\n|---|---|\n| a | some long cell |\n| b | x |")]]);
+    let f = Fixture::new(
+        "cells",
+        &[vec![text(
+            "| Key | Text |\n|---|---|\n| a | some long cell |\n| b | x |",
+        )]],
+    );
     let row = "│ a   │ some long │\n  │     │  cell     │";
     assert_eq!(f.yank(row).as_deref(), Some("| a | some long cell |"));
-    assert_eq!(f.yank("cell │\n  ├─────┼────┤\n  │ b").as_deref(), Some("cell |\n| b"));
+    assert_eq!(
+        f.yank("cell │\n  ├─────┼────┤\n  │ b").as_deref(),
+        Some("cell |\n| b")
+    );
     // only a table may lose its bars
     let f = Fixture::new("bars", &[vec![text("run a b now")]]);
     assert_eq!(f.yank("a │ b"), None);

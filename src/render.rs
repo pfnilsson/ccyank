@@ -7,7 +7,12 @@ const ROMAN: [&str; 10] = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix
 
 /// Whitespace in front of a character.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Gap { None, Space, Newline, Blank }
+pub enum Gap {
+    None,
+    Space,
+    Newline,
+    Blank,
+}
 
 pub struct Glyph {
     pub c: char,
@@ -36,7 +41,12 @@ pub struct Rendered {
 
 impl Rendered {
     fn new() -> Self {
-        Rendered { glyphs: Vec::new(), elements: Vec::new(), gap: Gap::None, marker: false }
+        Rendered {
+            glyphs: Vec::new(),
+            elements: Vec::new(),
+            gap: Gap::None,
+            marker: false,
+        }
     }
 
     /// The text exactly as it is: tool inputs, and selections themselves.
@@ -47,7 +57,9 @@ impl Rendered {
     }
 
     fn space(&mut self, gap: Gap) {
-        if self.marker { return; }
+        if self.marker {
+            return;
+        }
         self.gap = match (self.gap, gap) {
             (Gap::Newline | Gap::Blank, Gap::Newline) => Gap::Blank,
             (a, b) => a.max(b),
@@ -55,7 +67,11 @@ impl Rendered {
     }
 
     fn push(&mut self, c: char, src: Range<usize>) {
-        self.glyphs.push(Glyph { c, gap: self.gap, src });
+        self.glyphs.push(Glyph {
+            c,
+            gap: self.gap,
+            src,
+        });
         self.gap = Gap::None;
         self.marker = false;
     }
@@ -82,12 +98,17 @@ impl Rendered {
         // strikethrough and task lists are left out: the TUI shows their markers
         for (event, src) in Parser::new_ext(raw, Options::ENABLE_TABLES).into_offset_iter() {
             if !matches!(event, Event::End(_)) {
-                for e in &mut r.elements[fresh..] { e.open.end = src.start; }
+                for e in &mut r.elements[fresh..] {
+                    e.open.end = src.start;
+                }
                 fresh = r.elements.len();
             }
             match event {
                 Event::Start(tag) => {
-                    let inline = matches!(tag, Tag::Strong | Tag::Emphasis | Tag::Link { .. } | Tag::Image { .. });
+                    let inline = matches!(
+                        tag,
+                        Tag::Strong | Tag::Emphasis | Tag::Link { .. } | Tag::Image { .. }
+                    );
                     let table = matches!(tag, Tag::Table(_) | Tag::TableHead | Tag::TableRow);
                     if matches!(tag, Tag::TableCell) {
                         r.space(Gap::Space);
@@ -109,14 +130,21 @@ impl Rendered {
                     match tag {
                         Tag::List(first) => lists.push(first),
                         Tag::Item => r.item(raw, &src, &mut lists),
-                        Tag::Link { link_type, dest_url, .. } => link_urls.push(
+                        Tag::Link {
+                            link_type,
+                            dest_url,
+                            ..
+                        } => link_urls.push(
                             (urls && link_type == LinkType::Inline).then(|| dest_url.to_string()),
                         ),
                         _ => {}
                     }
                 }
                 Event::End(tag) => {
-                    let inline = matches!(tag, TagEnd::Strong | TagEnd::Emphasis | TagEnd::Link | TagEnd::Image);
+                    let inline = matches!(
+                        tag,
+                        TagEnd::Strong | TagEnd::Emphasis | TagEnd::Link | TagEnd::Image
+                    );
                     let table = matches!(tag, TagEnd::Table | TagEnd::TableHead | TagEnd::TableRow);
                     if inline || table || tag == TagEnd::CodeBlock {
                         if let Some(i) = open.pop() {
@@ -127,10 +155,16 @@ impl Rendered {
                         }
                     }
                     if tag == TagEnd::Link {
-                        if let Some(Some(url)) = link_urls.pop() { r.url(raw, &url); }
+                        if let Some(Some(url)) = link_urls.pop() {
+                            r.url(raw, &url);
+                        }
                     }
-                    if matches!(tag, TagEnd::List(_)) { lists.pop(); }
-                    if !inline && tag != TagEnd::TableCell { r.space(Gap::Newline); }
+                    if matches!(tag, TagEnd::List(_)) {
+                        lists.pop();
+                    }
+                    if !inline && tag != TagEnd::TableCell {
+                        r.space(Gap::Newline);
+                    }
                     fresh = r.elements.len();
                     last_end = src.end;
                 }
@@ -163,7 +197,9 @@ impl Rendered {
 
     /// Is any of `hit` in a table?
     pub fn has_table(&self, hit: &Range<usize>) -> bool {
-        self.elements.iter().any(|e| e.table && e.glyphs.start < hit.end && hit.start < e.glyphs.end)
+        self.elements
+            .iter()
+            .any(|e| e.table && e.glyphs.start < hit.end && hit.start < e.glyphs.end)
     }
 
     /// A list marker the way the TUI draws it: `-`, `1.`, `a.` one level down, `i.` below that.
@@ -182,18 +218,36 @@ impl Rendered {
         };
         let text = &raw[src.clone()];
         let start = src.start + text.len() - text.trim_start().len();
-        let len = raw[start..src.end].find(char::is_whitespace).unwrap_or(src.end - start);
-        for c in marker.chars() { self.push(c, start..start + len); }
+        let len = raw[start..src.end]
+            .find(char::is_whitespace)
+            .unwrap_or(src.end - start);
+        for c in marker.chars() {
+            self.push(c, start..start + len);
+        }
         self.space(Gap::Space);
         self.marker = true;
     }
 
     /// The ` (url)` after a link that was just closed.
     fn url(&mut self, raw: &str, url: &str) {
-        let Some(link) = self.elements.iter_mut().rev().find(|e| raw[e.src.clone()].starts_with('[')) else { return };
+        let Some(link) = self
+            .elements
+            .iter_mut()
+            .rev()
+            .find(|e| raw[e.src.clone()].starts_with('['))
+        else {
+            return;
+        };
         let from = link.close.start;
-        let Some(at) = raw[from..link.src.end].find(&format!("({url}")).map(|i| from + i) else { return };
-        if url.is_empty() || raw[link.glyphs_src(&self.glyphs)].trim() == url { return; }
+        let Some(at) = raw[from..link.src.end]
+            .find(&format!("({url}"))
+            .map(|i| from + i)
+        else {
+            return;
+        };
+        if url.is_empty() || raw[link.glyphs_src(&self.glyphs)].trim() == url {
+            return;
+        }
         link.close.end = at; // the url is visible, only the brackets are markers
         let end = link.src.end;
         self.space(Gap::Space);
