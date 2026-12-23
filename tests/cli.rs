@@ -26,18 +26,14 @@ impl Fixture {
         let dir = root.join("config/projects").join(slug);
         fs::create_dir_all(&dir).unwrap();
         for (i, blocks) in sessions.iter().enumerate() {
-            let lines: String = blocks
+            let lines: Vec<String> = blocks
                 .iter()
-                .map(|b| {
-                    format!(
-                        "{}\n",
-                        json!({"type": "assistant", "message": {"content": [b]}})
-                    )
-                })
+                .map(|b| json!({"type": "assistant", "message": {"content": [b]}}).to_string())
                 .collect();
             let path = dir.join(format!("{i}.jsonl"));
-            fs::write(&path, lines).unwrap();
-            let age = std::time::Duration::from_secs(60 * (sessions.len() - i) as u64);
+            fs::write(&path, lines.join("\n")).unwrap();
+            let minutes = u64::try_from(sessions.len() - i).unwrap();
+            let age = std::time::Duration::from_secs(60 * minutes);
             let file = fs::File::options().write(true).open(&path).unwrap();
             file.set_modified(std::time::SystemTime::now() - age)
                 .unwrap();

@@ -207,12 +207,16 @@ impl Rendered {
         let depth = lists.len();
         let marker = match lists.last_mut() {
             Some(Some(n)) => {
+                let number = *n;
                 *n += 1;
-                match (depth, *n - 1) {
-                    (2, i @ 1..=26) => format!("{}.", (b'a' + i as u8 - 1) as char),
-                    (3, i @ 1..=10) => format!("{}.", ROMAN[i as usize - 1]),
-                    (_, i) => format!("{i}."),
-                }
+                let index = usize::try_from(number).ok().and_then(|i| i.checked_sub(1));
+                let label = match (depth, index) {
+                    (2, Some(i)) => ('a'..='z').nth(i).map(String::from),
+                    (3, Some(i)) => ROMAN.get(i).map(|&numeral| numeral.into()),
+                    _ => None,
+                };
+                // past the last letter or numeral, use the plain number
+                format!("{}.", label.unwrap_or_else(|| number.to_string()))
             }
             _ => "-".into(),
         };

@@ -261,9 +261,11 @@ fn main() -> ExitCode {
     let Ok(selection) = io::read_to_string(io::stdin()) else {
         return ExitCode::FAILURE;
     };
+
     let Some(original) = find(&selection) else {
         return ExitCode::FAILURE;
     };
+
     print!("{original}");
     ExitCode::SUCCESS
 }
