@@ -134,12 +134,13 @@ fn dedent(s: &str) -> String {
         .join("\n")
 }
 
-/// Drop the "· summary" tag the TUI appends to summarized messages.
-fn untag(sel: &str) -> &str {
-    let sel = sel.trim_end();
-    sel.strip_suffix("summary")
-        .and_then(|s| s.trim_end().strip_suffix('·'))
-        .unwrap_or(sel)
+/// The TUI ends some messages with "· summary", which is not in the transcript.
+fn strip_summary_tag(selection: &str) -> &str {
+    let selection = selection.trim_end();
+    selection
+        .strip_suffix("summary")
+        .and_then(|rest| rest.trim_end().strip_suffix('·'))
+        .unwrap_or(selection)
 }
 
 /// Drop what the TUI draws in front of text: message bullets and quote bars.
@@ -184,7 +185,7 @@ fn untable(sel: &str) -> String {
 }
 
 fn find(sel: &str) -> Option<String> {
-    let sel = untag(sel);
+    let sel = strip_summary_tag(sel);
     if !sel.contains(char::is_alphanumeric) {
         return None;
     }
